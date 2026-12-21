@@ -150,7 +150,7 @@ fi
 say "building the system on $ADDRESS"
 system="$(on "$NIXOS_NIX build --no-link --print-out-paths path:\$HOME/.headless/config#nixosConfigurations.machine.config.system.build.toplevel" | tail -n 1)" \
   || die "the system did not build; the errors above say why"
-[[ "$system" =~ ^/nix/store/[a-z0-9]{32}-nixos-system-[A-Za-z0-9._-]+$ ]] || die "the build gave no system path"
+[[ "$system" =~ ^/nix/store/[a-z0-9]{32}-nixos-system-[A-Za-z0-9._+-]+$ ]] || die "the build gave no system path"
 
 say "switching $ADDRESS to $system"
 as_root "/bin/sh ~/.headless/remote/activate.sh $system ~/.headless/config" || die "the switch failed; the errors above say why"
