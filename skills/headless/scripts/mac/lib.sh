@@ -213,14 +213,16 @@ new_config() {
 
   mkdir -p "$DIR"
   DIR="$(cd "$DIR" && pwd)"
-  case "$PASSWORD_REF" in
-    env:*)
-      f="${PASSWORD_REF#env:}"; f="${f%:*}"
-      case "$f" in "~/"*) f="$HOME/${f#\~/}" ;; esac
-      case "$(cd "$(dirname "$f")" 2> /dev/null && pwd)/" in
-        "$DIR"/*) die "keep the env file outside the config folder, so it is never copied or committed" ;;
-      esac ;;
-  esac
+  for v in "$PASSWORD_REF" "$TAILSCALE_KEY_REF"; do
+    case "$v" in
+      env:*)
+        f="${v#env:}"; f="${f%:*}"
+        case "$f" in "~/"*) f="$HOME/${f#\~/}" ;; esac
+        case "$(cd "$(dirname "$f")" 2> /dev/null && pwd)/" in
+          "$DIR"/*) die "keep the env file outside the config folder, so it is never copied or committed" ;;
+        esac ;;
+    esac
+  done
 
   if [ -n "$TEMPLATE" ]; then
     for f in ${TEMPLATE_FILES:-flake.nix machine.nix}; do

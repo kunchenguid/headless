@@ -19,6 +19,8 @@ jobs:
           shellcheck -x tests/*.sh skills/headless/scripts/*.sh skills/headless/scripts/*/*.sh skills/headless/scripts/*/remote/*.sh
       - name: Secret helper
         run: tests/secret-run.test.sh
+      - name: Secrets stay out of the config folder
+        run: tests/secret-placement.test.sh
       - name: Skill is valid and found
         run: |
           lines=$(wc -l < skills/headless/SKILL.md)

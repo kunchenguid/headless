@@ -21,6 +21,8 @@ jobs:
           shellcheck -x tests/*.sh skills/headless/scripts/*.sh skills/headless/scripts/*/*.sh skills/headless/scripts/*/remote/*.sh
       - name: Secret helper
         run: tests/secret-run.test.sh
+      - name: Secrets stay out of the config folder
+        run: tests/secret-placement.test.sh
       - name: The NixOS module and template build (x86_64-linux)
         run: nix flake check -L
 
