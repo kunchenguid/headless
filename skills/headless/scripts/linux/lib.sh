@@ -16,21 +16,33 @@ os_kind() { on '. /etc/os-release && printf "%s\n" "$ID"'; }
 # the machine's remote scripts read (/etc/headless/settings.env), with every
 # value checked. It reads JSON with jq, plutil (every Mac) or python3,
 # whichever this computer has first (on a Mac without the developer tools,
-# even asking python3 opens an install prompt).
+# even asking python3 opens an install prompt). A text value of more than
+# one line (sshKeys, user, hostName) becomes "(more than one line)", which
+# no check accepts, so it can never turn into lines of its own.
 settings_env() {
   local json="$CONFIG/settings.json" raw
   [ -f "$json" ] || die "$CONFIG has no settings.json; run new-config.sh first"
   if command -v jq > /dev/null; then
-    raw="$(jq -r '"USER_NAME=\(.user // "")",
-      "HOST_NAME=\(.hostName // "")",
+    raw="$(jq -r 'def one: if type == "string" and test("[\n\r]") then "(more than one line)" else . end;
+      "USER_NAME=\(.user // "" | one)",
+      "HOST_NAME=\(.hostName // "" | one)",
       "KEY_ONLY=\(if .keyOnlySsh == false then false else true end)",
       "AUTO_LOGIN=\(if .autoLogin == false then false else true end)",
       "TAILSCALE=\(.tailscale.enable == true)",
       "NEVER_SLEEP=\(if .extras.neverSleep == false then false else true end)",
       "AUTO_UPDATES=\(if .extras.autoUpdates == false then false else true end)",
-      ((.sshKeys // [])[] | "AUTHORIZED_KEY=\(.)")' "$json")" || die "settings.json is not valid JSON"
+      ((.sshKeys // [])[] | "AUTHORIZED_KEY=\(one)")' "$json")" || die "settings.json is not valid JSON"
   elif command -v plutil > /dev/null; then
-    p() { plutil -extract "$1" raw -o - "$json" 2> /dev/null; }
+    p() {
+      local v rc=0
+      # The dot keeps a value's own trailing newline; plutil adds one more.
+      v="$(plutil -extract "$1" raw -o - "$json" 2> /dev/null && printf .)" || rc=$?
+      [ "$rc" = 0 ] || { printf '%s' "$v"; return "$rc"; }
+      v="${v%.}"
+      v="${v%$'\n'}"
+      case "$v" in *$'\n'* | *$'\r'*) v="(more than one line)" ;; esac
+      printf '%s\n' "$v"
+    }
     pb() { local v; v="$(p "$1")"; [ -n "$v" ] || v="$2"; [ "$v" = true ] || [ "$v" = 1 ] && echo true || echo false; }
     raw="USER_NAME=$(p user)
 HOST_NAME=$(p hostName)
@@ -47,16 +59,17 @@ AUTHORIZED_KEY=$k"; i=$((i + 1)); done
 import json, sys
 s = json.load(open(sys.argv[1]))
 b = lambda v: "true" if v else "false"
+one = lambda v: "(more than one line)" if isinstance(v, str) and ("\n" in v or "\r" in v) else v
 e = s.get("extras", {})
-print("USER_NAME=" + str(s.get("user", "")))
-print("HOST_NAME=" + (s.get("hostName") or ""))
+print("USER_NAME=" + str(one(s.get("user", ""))))
+print("HOST_NAME=" + one(s.get("hostName") or ""))
 print("KEY_ONLY=" + b(s.get("keyOnlySsh", True)))
 print("AUTO_LOGIN=" + b(s.get("autoLogin", True)))
 print("TAILSCALE=" + b(s.get("tailscale", {}).get("enable", False)))
 print("NEVER_SLEEP=" + b(e.get("neverSleep", True)))
 print("AUTO_UPDATES=" + b(e.get("autoUpdates", True)))
 for k in s.get("sshKeys", []):
-    print("AUTHORIZED_KEY=" + k)
+    print("AUTHORIZED_KEY=" + one(k))
 PY
 )" || die "settings.json is not valid JSON"
   else
