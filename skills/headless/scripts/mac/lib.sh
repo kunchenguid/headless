@@ -209,7 +209,9 @@ new_config() {
   case "$key_path" in "~/"*) key_path="$HOME/${key_path#\~/}" ;; esac
   [ -f "$key_path.pub" ] || die "$key_path.pub does not exist; make a key with ssh-keygen -t ed25519 first"
   PUBKEY="$(cut -d' ' -f1-3 < "$key_path.pub" | head -n 1)"
-  [[ "$PUBKEY" =~ ^[a-z0-9@.-]+\ [A-Za-z0-9+/=]+(\ [^\"\\]*)?$ ]] || die "$key_path.pub is not a plain public key line"
+  # The comment goes into settings.json as it is, so it may not hold a quote,
+  # a backslash or a control character such as a tab or carriage return.
+  [[ "$PUBKEY" =~ ^[a-z0-9@.-]+\ [A-Za-z0-9+/=]+(\ [^\"\\[:cntrl:]]*)?$ ]] || die "$key_path.pub is not a plain public key line"
 
   mkdir -p "$DIR"
   DIR="$(cd "$DIR" && pwd)"
