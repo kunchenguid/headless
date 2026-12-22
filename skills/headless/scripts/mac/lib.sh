@@ -45,9 +45,11 @@ load_config() {
   [[ "$LOGIN" =~ $LOGIN_PATTERN ]] || die "LOGIN in headless.env must be $LOGIN_RULE"
   [ -f "$SSH_KEY" ] && [ -f "$SSH_KEY.pub" ] || die "SSH_KEY $SSH_KEY or its .pub is missing"
   # Every step signs in without prompts, so a key with a passphrase must be
-  # loaded in ssh-agent.
+  # loaded in ssh-agent. grep reads the whole listing (no -q): stopping at
+  # the match would cut off a long listing, and pipefail would count that
+  # as ssh-add failing.
   if ! ssh-keygen -y -P '' -f "$SSH_KEY" > /dev/null 2>&1 \
-    && ! ssh-add -L 2> /dev/null | grep -qF "$(cut -d' ' -f2 < "$SSH_KEY.pub")"; then
+    && ! ssh-add -L 2> /dev/null | grep -F "$(cut -d' ' -f2 < "$SSH_KEY.pub")" > /dev/null; then
     die "$SSH_KEY has a passphrase and is not loaded in ssh-agent; run: ssh-add $SSH_KEY (on a Mac: ssh-add --apple-use-keychain $SSH_KEY)"
   fi
   [ -n "$PASSWORD_REF" ] || die "PASSWORD_REF in headless.env is empty"

@@ -152,7 +152,7 @@ modules/
   darwin/headless.nix   # the nix-darwin module, darwinModules.headless
   nixos/headless.nix    # the NixOS module, nixosModules.headless
 flake.nix         # the modules, templates.darwin (default) and templates.nixos
-tests/            # the secret helper's test and the Mac, Linux and Windows journeys CI runs
+tests/            # the hermetic tests and the Mac, Linux and Windows journeys CI runs
 ```
 
 Ships as an [`npx skills`](https://github.com/vercel-labs/skills) package.
@@ -189,6 +189,7 @@ npx skills add ./ -g -y
 # checks
 nix flake check                 # modules and default configs build (this system's)
 tests/secret-run.test.sh        # the password is piped, never printed
+tests/agent-key.test.sh         # a passphrase key loaded in ssh-agent is found
 shellcheck -x tests/*.sh skills/headless/scripts/*.sh skills/headless/scripts/*/*.sh skills/headless/scripts/*/remote/*.sh
 ```
 
