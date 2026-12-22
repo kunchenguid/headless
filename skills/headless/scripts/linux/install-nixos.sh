@@ -147,6 +147,21 @@ chmod 0700 "$tmp/extra/var/lib/headless"
 grep -qE '^\$[0-9a-z]+\$' "$tmp/extra/var/lib/headless/password-hash" \
   || die "$LOGIN has no usable password hash on $ADDRESS"
 
+# nixos-anywhere reads the key given with -i itself (ssh-keygen -y, no
+# terminal), so it cannot use a key with a passphrase, even one ssh-agent
+# holds; left without -i, it signs in with whatever ssh-agent offers, and
+# unrelated keys there can use up the installer's sign-in attempts. So a
+# key with a passphrase gets a key made for this install only, which the
+# installer authorizes below. Its private half stays in temporary folders
+# on this computer, removed when this script and nixos-anywhere exit; its
+# public half stays in the installer's memory until the installer restarts.
+install_key="$SSH_KEY"
+if ! ssh-keygen -y -P '' -f "$SSH_KEY" > /dev/null 2>&1; then
+  install_key="$tmp/install-key"
+  ssh-keygen -q -t ed25519 -N '' -C headless-install -f "$install_key" \
+    || die "could not make a key for the install with ssh-keygen (above); nothing on $ADDRESS was changed"
+fi
+
 copy_remote
 say "starting the NixOS installer on $ADDRESS"
 as_root "/usr/bin/env bash ~/.headless/remote/kexec.sh" || die "the installer did not start; nothing on the disk changed"
@@ -164,12 +179,19 @@ say "the installer is up; installing NixOS on $DISK"
 
 # nixos-anywhere signs in without checking host keys (its own SSH options
 # come first and win); the check above, against the pinned key, is what
-# makes sure this is the machine's installer.
+# makes sure this is the machine's installer, so the install key goes over
+# that checked connection. The installer copies the machine's
+# /etc/ssh/authorized_keys.d files as they are, so its last key line may
+# have no line break; the install key starts a line of its own.
+if [ "$install_key" != "$SSH_KEY" ]; then
+  root_on 'umask 077; mkdir -p ~/.ssh; { echo; cat; } >> ~/.ssh/authorized_keys' < "$install_key.pub" \
+    || die "could not add the install key to the installer on $ADDRESS; the disk is unchanged, and restarting the machine brings its old system back"
+fi
 "${NIXF[@]}" run "$NIXOS_ANYWHERE" -- \
   --phases disko,install,reboot --copy-host-keys --build-on remote \
   --generate-hardware-config nixos-generate-config "$CONFIG/hardware-configuration.nix" \
   --extra-files "$tmp/extra" --flake "$(flake_ref "$CONFIG")#machine" \
-  -i "$SSH_KEY" --target-host "root@$ADDRESS" \
+  -i "$install_key" --target-host "root@$ADDRESS" \
   || die "nixos-anywhere failed (above). Restart the machine, from here with: ssh -o \"UserKnownHostsFile=\\\"$KNOWN_HOSTS\\\"\" -i \"$SSH_KEY\" root@$ADDRESS reboot (the installer has the same host key and lets your key sign in as root). If the install had not yet erased the disk, its old system comes back and install-nixos.sh can run again; otherwise it needs NixOS installed from a USB stick"
 if command -v git > /dev/null && [ -d "$CONFIG/.git" ]; then git -C "$CONFIG" add -A; fi
 

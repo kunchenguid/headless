@@ -124,7 +124,12 @@ lockdown stops kexec). It refuses a machine that already runs NixOS.
 nixos-anywhere signs in to the installer without checking host keys (its
 own SSH options win over any passed to it). The script first checks, with
 the pinned key, that the installer answers as the same machine before it
-starts nixos-anywhere.
+starts nixos-anywhere. nixos-anywhere cannot use a key with a passphrase,
+so with one the script adds a key made for this install only to the
+installer, over that checked connection, and nixos-anywhere signs in with
+it. Its private half stays in temporary folders on this computer, removed
+when the install ends; its public half is authorized only in the
+installer's memory, and the installed system does not have it.
 
 The script locks the config's inputs on this computer before the installer
 starts, so a missing input or a network failure stops it with the machine
