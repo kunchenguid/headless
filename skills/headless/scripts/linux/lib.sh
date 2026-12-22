@@ -16,22 +16,40 @@ os_kind() { on '. /etc/os-release && printf "%s\n" "$ID"'; }
 # the machine's remote scripts read (/etc/headless/settings.env), with every
 # value checked. It reads JSON with jq, plutil (every Mac) or python3,
 # whichever this computer has first (on a Mac without the developer tools,
-# even asking python3 opens an install prompt).
+# even asking python3 opens an install prompt). A true/false setting must be
+# a JSON true or false; missing or null means its default, and anything
+# else (such as the string "false") is refused, whichever reader runs.
 settings_env() {
   local json="$CONFIG/settings.json" raw
   [ -f "$json" ] || die "$CONFIG has no settings.json; run new-config.sh first"
   if command -v jq > /dev/null; then
-    raw="$(jq -r '"USER_NAME=\(.user // "")",
+    raw="$(jq -r 'def b(d; n): if . == null then d elif type == "boolean" then . else "not-true-or-false:\(n)" end;
+      def f(k): if type == "object" then .[k] elif . == null then null else "" end;
+      "USER_NAME=\(.user // "")",
       "HOST_NAME=\(.hostName // "")",
-      "KEY_ONLY=\(if .keyOnlySsh == false then false else true end)",
-      "AUTO_LOGIN=\(if .autoLogin == false then false else true end)",
-      "TAILSCALE=\(.tailscale.enable == true)",
-      "NEVER_SLEEP=\(if .extras.neverSleep == false then false else true end)",
-      "AUTO_UPDATES=\(if .extras.autoUpdates == false then false else true end)",
+      "KEY_ONLY=\(.keyOnlySsh | b(true; "keyOnlySsh"))",
+      "AUTO_LOGIN=\(.autoLogin | b(true; "autoLogin"))",
+      "TAILSCALE=\(.tailscale | f("enable") | b(false; "tailscale.enable"))",
+      "NEVER_SLEEP=\(.extras | f("neverSleep") | b(true; "extras.neverSleep"))",
+      "AUTO_UPDATES=\(.extras | f("autoUpdates") | b(true; "extras.autoUpdates"))",
       ((.sshKeys // [])[] | "AUTHORIZED_KEY=\(.)")' "$json")" || die "settings.json is not valid JSON"
   elif command -v plutil > /dev/null; then
     p() { plutil -extract "$1" raw -o - "$json" 2> /dev/null; }
-    pb() { local v; v="$(p "$1")"; [ -n "$v" ] || v="$2"; [ "$v" = true ] || [ "$v" = 1 ] && echo true || echo false; }
+    pb() {
+      local t=dictionary
+      # A missing setting fails (with its message on standard output); null is (any).
+      case "$1" in *.*) t="$(plutil -type "${1%.*}" "$json" 2> /dev/null)" || t=missing ;; esac
+      case "$t" in
+        dictionary) t="$(plutil -type "$1" "$json" 2> /dev/null)" || t=missing ;;
+        missing | '(any)') ;;
+        *) t=other ;;
+      esac
+      case "$t" in
+        bool) p "$1" ;;
+        missing | '(any)') echo "$2" ;;
+        *) echo "not-true-or-false:$1" ;;
+      esac
+    }
     raw="USER_NAME=$(p user)
 HOST_NAME=$(p hostName)
 KEY_ONLY=$(pb keyOnlySsh true)
@@ -46,15 +64,24 @@ AUTHORIZED_KEY=$k"; i=$((i + 1)); done
     raw="$(python3 - "$json" <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))
-b = lambda v: "true" if v else "false"
-e = s.get("extras", {})
+def b(v, d, n):
+    if v is None:
+        v = d
+    if not isinstance(v, bool):
+        return "not-true-or-false:" + n
+    return "true" if v else "false"
+def f(p, k):
+    p = s.get(p)
+    if isinstance(p, dict):
+        return p.get(k)
+    return None if p is None else ""
 print("USER_NAME=" + str(s.get("user", "")))
 print("HOST_NAME=" + (s.get("hostName") or ""))
-print("KEY_ONLY=" + b(s.get("keyOnlySsh", True)))
-print("AUTO_LOGIN=" + b(s.get("autoLogin", True)))
-print("TAILSCALE=" + b(s.get("tailscale", {}).get("enable", False)))
-print("NEVER_SLEEP=" + b(e.get("neverSleep", True)))
-print("AUTO_UPDATES=" + b(e.get("autoUpdates", True)))
+print("KEY_ONLY=" + b(s.get("keyOnlySsh"), True, "keyOnlySsh"))
+print("AUTO_LOGIN=" + b(s.get("autoLogin"), True, "autoLogin"))
+print("TAILSCALE=" + b(f("tailscale", "enable"), False, "tailscale.enable"))
+print("NEVER_SLEEP=" + b(f("extras", "neverSleep"), True, "extras.neverSleep"))
+print("AUTO_UPDATES=" + b(f("extras", "autoUpdates"), True, "extras.autoUpdates"))
 for k in s.get("sshKeys", []):
     print("AUTHORIZED_KEY=" + k)
 PY
@@ -70,6 +97,7 @@ PY
       AUTHORIZED_KEY=*) [[ "${line#*=}" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com)\ [A-Za-z0-9+/=]+(\ [[:print:]]*)?$ ]] \
         || die "settings.json: an sshKeys entry is not a plain public key line" ;;
       *=true | *=false) ;;
+      *=not-true-or-false:*) die "settings.json: ${line##*:} must be true or false, without quotes" ;;
       *) die "settings.json: unexpected value in '${line%%=*}'" ;;
     esac
     printf '%s\n' "$line"

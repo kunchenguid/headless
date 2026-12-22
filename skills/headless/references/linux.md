@@ -31,6 +31,9 @@ the module's options (`modules/nixos/headless.nix`, exported as
 | `extras.neverSleep` | `true` | Sleep, suspend and hibernate are masked. |
 | `extras.autoUpdates` | `true` | Script path: unattended-upgrades (apt) or dnf5-automatic applying updates. NixOS: nothing; updates come from the config folder, or from the machine's own `system.autoUpgrade`, which first moves the config's nixpkgs to the newest revision of the machine's release, then builds the same setup. |
 
+The true/false settings take a JSON `true` or `false`, without quotes; the
+script path refuses anything else, such as `"false"`.
+
 Always on: SSH ends sessions whose other end is gone after about three
 minutes, and `/etc/headless/settings.env` records what the machine should
 be, for `verify.sh`. On NixOS the account is in `wheel`, sudo asks for its

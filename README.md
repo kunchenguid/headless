@@ -189,6 +189,7 @@ npx skills add ./ -g -y
 # checks
 nix flake check                 # modules and default configs build (this system's)
 tests/secret-run.test.sh        # the password is piped, never printed
+tests/settings-booleans.test.sh # Linux true/false settings read alike by jq, plutil and python3
 shellcheck -x tests/*.sh skills/headless/scripts/*.sh skills/headless/scripts/*/*.sh skills/headless/scripts/*/remote/*.sh
 ```
 
