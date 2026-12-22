@@ -44,6 +44,32 @@ out="$("$RUN" "env:$tmp/secrets.env:HEADLESS_PASSWORD" -- "$RUN" --fd 4 "cmd:pri
   /bin/bash -c 'IFS= read -r a <&3; IFS= read -r b <&4; [ "$b" = tskey-test ] && [ -n "$a" ] && echo both' 2>&1)"
 [ "$out" = both ] && pass "two secrets on descriptors 3 and 4" || fail "two secrets: $out"
 
+# A store command that prints something and then fails is a failed lookup:
+# the step gets nothing on the descriptor, and the shared password reader
+# stops with its "no password" message instead of carrying on.
+LIB="$HERE/../skills/headless/scripts/mac/lib.sh"
+consumer='. "$1"; PASSWORD_REF=cmd:fixture; read_password; echo consumer-accepted'
+status=0
+out="$("$RUN" "cmd:printf probe-data; exit 7" -- /bin/bash -c "$consumer" consumer "$LIB" 2>&1)" || status=$?
+if [ "$status" -ne 0 ] && [[ "$out" == *'no password for cmd:fixture'* ]] \
+  && [[ "$out" != *consumer-accepted* ]] && [[ "$out" != *probe-data* ]]; then
+  pass "a store command that prints and then fails gives the step nothing"
+else
+  fail "failed store command with output: status $status: $out"
+fi
+out="$("$RUN" "cmd:printf probe-data" -- /bin/bash -c "$consumer" consumer "$LIB" 2>&1)"
+[ "$out" = consumer-accepted ] && pass "a store command that succeeds still reaches the reader" || fail "succeeding store command: $out"
+status=0
+out="$("$RUN" "cmd:exit 7" -- /bin/bash -c "$consumer" consumer "$LIB" 2>&1)" || status=$?
+[ "$status" -ne 0 ] && [[ "$out" == *'no password for cmd:fixture'* ]] \
+  && pass "a store command that fails silently still stops the reader" || fail "silent failing store command: status $status: $out"
+status=0
+"$RUN" "cmd:printf probe-data" -- /bin/bash -c 'IFS= read -r got <&3; exit 9' > /dev/null 2>&1 || status=$?
+[ "$status" = 9 ] && pass "the step's own exit status comes back" || fail "step exit status: $status"
+# The bytes arrive exactly, trailing newlines included.
+out="$("$RUN" "cmd:printf 'a b\\n\\n'" -- /bin/bash -c 'od -An -c <&3 | tr -d " \n"' 2>&1)"
+[ "$out" = 'ab\n\n' ] && pass "a succeeding store command's bytes arrive unchanged" || fail "bytes on the descriptor: $out"
+
 # Nothing the helper itself prints may hold the password.
 all="$("$RUN" "env:$tmp/secrets.env:HEADLESS_PASSWORD" -- /usr/bin/true 2>&1; "$RUN" "env:$tmp/secrets.env:NOPE" -- /usr/bin/true 2>&1 || true)"
 printf '%s' "$all" | grep -qF "$pw" && fail "helper output holds the password" || pass "helper output never holds the password"

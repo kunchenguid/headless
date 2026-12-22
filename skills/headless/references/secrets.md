@@ -46,7 +46,9 @@ With the [Bitwarden CLI](https://bitwarden.com/help/cli/) unlocked
 ## Any other store
 
 Any command that prints only the secret works: `cmd:COMMAND`, run with
-`sh -c`. For example the macOS login keychain:
+`sh -c`. A command that exits with an error counts as a failed lookup, even
+if it printed something: the step gets nothing and stops. For example the
+macOS login keychain:
 `cmd:security find-generic-password -s headless-mac -w`
 (save it first with `security add-generic-password -s headless-mac -a admin -w`,
 which prompts for the password).

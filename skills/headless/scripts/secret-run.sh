@@ -72,13 +72,29 @@ case "$ref" in
     fi
     grep -q "^$var=" "$file" || die "env: $file has no $var line"
     produce() {
-      sed -n "s/^$var=//p" "$file" | head -n 1 \
+      # sed -n 1p reads to the end, so the first sed never meets a closed pipe.
+      sed -n "s/^$var=//p" "$file" | sed -n 1p \
         | sed -e "s/^\"\\(.*\\)\"\$/\\1/" -e "s/^'\\(.*\\)'\$/\\1/" | tr -d '\n'
     }
     ;;
   *) die "unknown store in '$ref'; use av:, op:, bw:, cmd: or env:" ;;
 esac
 
-# The secret goes through a pipe, never through this script's variables.
-eval "exec $fd< <(produce)"
+# deliver: the store's output, only once the store says it succeeded. A
+# store command that prints something and then fails is a failed lookup, so
+# the step gets nothing and stops on its own "no password" check. The
+# output waits in this subshell's memory, never in a file or the
+# environment; the trailing dot keeps any trailing newlines.
+deliver() {
+  local secret rc=0
+  secret="$(produce && printf .)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "secret-run: the ${ref%%:*}: store failed (exit $rc); passing on nothing" >&2
+    return "$rc"
+  fi
+  printf '%s' "${secret%.}"
+}
+
+# The secret goes through a pipe, never through the environment or a file.
+eval "exec $fd< <(deliver)"
 exec "$@"
