@@ -208,6 +208,12 @@ new_config() {
   key_path="$SSH_KEY"
   case "$key_path" in "~/"*) key_path="$HOME/${key_path#\~/}" ;; esac
   [ -f "$key_path.pub" ] || die "$key_path.pub does not exist; make a key with ssh-keygen -t ed25519 first"
+  # Later steps run from any folder, so a relative path is saved as the
+  # absolute path of the same key; a ~/ path stays as given.
+  case "$SSH_KEY" in
+    /* | "~/"*) ;;
+    *) SSH_KEY="$(cd "$(dirname "$SSH_KEY")" && pwd)/$(basename "$SSH_KEY")"; key_path="$SSH_KEY" ;;
+  esac
   PUBKEY="$(cut -d' ' -f1-3 < "$key_path.pub" | head -n 1)"
   [[ "$PUBKEY" =~ ^[a-z0-9@.-]+\ [A-Za-z0-9+/=]+(\ [^\"\\]*)?$ ]] || die "$key_path.pub is not a plain public key line"
 
