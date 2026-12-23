@@ -152,7 +152,7 @@ modules/
   darwin/headless.nix   # the nix-darwin module, darwinModules.headless
   nixos/headless.nix    # the NixOS module, nixosModules.headless
 flake.nix         # the modules, templates.darwin (default) and templates.nixos
-tests/            # the secret helper's test and the Mac, Linux and Windows journeys CI runs
+tests/            # the secret helper's and first sign-in's tests and the Mac, Linux and Windows journeys CI runs
 ```
 
 Ships as an [`npx skills`](https://github.com/vercel-labs/skills) package.
@@ -189,17 +189,20 @@ npx skills add ./ -g -y
 # checks
 nix flake check                 # modules and default configs build (this system's)
 tests/secret-run.test.sh        # the password is piped, never printed
+tests/add-key.test.sh           # the first sign-in adds your key on a line of its own
 shellcheck -x tests/*.sh skills/headless/scripts/*.sh skills/headless/scripts/*/*.sh skills/headless/scripts/*/remote/*.sh
 ```
 
 The `mac` workflow runs the whole journey on a GitHub-hosted Mac, over SSH
 to itself. The `linux` workflow runs the distro-neutral script on a
-GitHub-hosted Ubuntu runner over SSH to itself, and installs NixOS with
+GitHub-hosted Ubuntu runner over SSH to itself, then adds a key to a keys
+file whose last line has no line break, and installs NixOS with
 nixos-anywhere on an x86_64 Ubuntu virtual machine there, then applies,
 restarts and verifies it. The `windows` workflow checks every PowerShell
 file parses, then runs the Windows journey on a GitHub-hosted Windows Server
-runner over SSH to itself, from Ubuntu under WSL. Each checks its log never
-holds the password.
+runner over SSH to itself, from Ubuntu under WSL, starting from a keys file
+that holds another key on a last line with no line break, and adds a key to
+it again. Each checks its log never holds the password.
 
 Pull requests to `main` are raised through
 [no-mistakes](https://github.com/kunchenguid/no-mistakes): the

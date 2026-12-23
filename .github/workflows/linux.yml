@@ -21,6 +21,8 @@ jobs:
           shellcheck -x tests/*.sh skills/headless/scripts/*.sh skills/headless/scripts/*/*.sh skills/headless/scripts/*/remote/*.sh
       - name: Secret helper
         run: tests/secret-run.test.sh
+      - name: The first sign-in adds a key on a line of its own
+        run: tests/add-key.test.sh
       - name: The NixOS module and template build (x86_64-linux)
         run: nix flake check -L
 
@@ -55,6 +57,31 @@ jobs:
         run: |
           SSH_KEY=~/.ssh/headless_test tests/linux-journey.sh 127.0.0.1 headless \
             "$RUNNER_TEMP/secrets/linux.env" "$RUNNER_TEMP/linux-config"
+      - name: A key added later signs in, though the keys file ends mid-line
+        run: |
+          set -euo pipefail
+          cfg="$RUNNER_TEMP/linux-config"
+          ak=/home/headless/.ssh/authorized_keys
+          # A keys file edited by hand or by another tool may lose its last line break.
+          keys="$(sudo cat "$ak")"
+          printf '%s' "$keys" | sudo tee "$ak" > /dev/null
+          ssh-keygen -q -t ed25519 -N '' -C later -f ~/.ssh/headless_later
+          jq --arg k "$(cat ~/.ssh/headless_later.pub)" '.sshKeys += [$k]' "$cfg/settings.json" > "$RUNNER_TEMP/settings.json"
+          mv "$RUNNER_TEMP/settings.json" "$cfg/settings.json"
+          skills/headless/scripts/linux/apply.sh "$cfg" 2>&1 | tee -a "$cfg.journey.log"
+          skills/headless/scripts/linux/apply.sh "$cfg" 2>&1 | tee -a "$cfg.journey.log" "$RUNNER_TEMP/apply-again.log"
+          if grep -q 'headless: changed:' "$RUNNER_TEMP/apply-again.log"; then
+            echo "FAIL  applying again changed something" | tee -a "$cfg.journey.log"; exit 1
+          fi
+          echo "ok    applying again changes nothing" | tee -a "$cfg.journey.log"
+          # Every key here signs in: the journey's, the later one, and any key
+          # a test machine's keys file held before the first sign-in.
+          for pub in ~/.ssh/headless_*.pub; do
+            k="${pub%.pub}"
+            ssh -n -F /dev/null -o IdentitiesOnly=yes -i "$k" -o BatchMode=yes \
+              -o UserKnownHostsFile="$cfg/known_hosts" headless@127.0.0.1 true
+            echo "ok    ${k##*/} signs in" | tee -a "$cfg.journey.log"
+          done
       - name: The password is in no log
         if: always()
         run: |

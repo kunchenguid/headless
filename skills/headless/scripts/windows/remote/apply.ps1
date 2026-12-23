@@ -153,7 +153,13 @@ if ($s.tailscale.enable) {
 if (-not (Test-Path $AdminKeys)) { New-Item -ItemType File -Path $AdminKeys | Out-Null }
 $have = @(Get-Content $AdminKeys)
 foreach ($k in $s.sshKeys) {
-  if ($have -notcontains $k) { Add-Content -Path $AdminKeys -Value $k -Encoding Ascii; Changed "SSH key added: $(($k -split ' ')[0]) ...$($k.Substring([Math]::Max(0, $k.Length - 24)))" }
+  if ($have -notcontains $k) {
+    # Add-Content would join the key to a last line with no line break.
+    $line = $k
+    if ((Get-Content -Raw $AdminKeys) -match '[^\n]\z') { $line = "`r`n$k" }
+    Add-Content -Path $AdminKeys -Value $line -Encoding Ascii
+    Changed "SSH key added: $(($k -split ' ')[0]) ...$($k.Substring([Math]::Max(0, $k.Length - 24)))"
+  }
 }
 if (-not (Test-AdminOnlyAcl $AdminKeys)) {
   icacls $AdminKeys /inheritance:r /grant:r "*${SidAdministrators}:F" "*${SidSystem}:F" | Out-Null

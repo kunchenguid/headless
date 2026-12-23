@@ -32,7 +32,9 @@ run_remote() { local name="$1"; shift; on "$POWERSHELL -File $WIN_HOME/remote/$n
 
 # The first sign-in on Windows: the key goes to administrators_authorized_keys
 # (what Windows' OpenSSH reads for an administrator), readable only by
-# Administrators and SYSTEM, or sshd ignores it.
+# Administrators and SYSTEM, or sshd ignores it. Add-Content would join the
+# key to a last line with no line break, so the key starts a line of its own;
+# when the file cannot be read, nothing is written.
 KEY_PROBE='exit 0'
 HOST_KEY_FILE='C:\ProgramData\ssh\ssh_host_ed25519_key.pub'
 # shellcheck disable=SC2016 # runs on the machine
@@ -43,7 +45,10 @@ if (-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { 
 $f = Join-Path $env:ProgramData "ssh\administrators_authorized_keys"
 $have = @()
 if (Test-Path $f) { $have = @(Get-Content $f) }
-if ($have -notcontains $k) { Add-Content -Path $f -Value $k -Encoding Ascii }
+if ($have -notcontains $k) {
+  if ((Test-Path $f) -and ((Get-Content -Raw $f -ErrorAction Stop) -match "[^\n]\z")) { $k = "`r`n$k" }
+  Add-Content -Path $f -Value $k -Encoding Ascii
+}
 icacls $f /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" | Out-Null
 if ($LASTEXITCODE -ne 0) { exit 1 }
 ')"

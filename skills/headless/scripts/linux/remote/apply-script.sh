@@ -57,6 +57,11 @@ install -d -m 0700 -o "$LOGIN" -g "$group" "$home/.ssh"
 [ -e "$ak" ] || install -m 0600 -o "$LOGIN" -g "$group" /dev/null "$ak"
 for k in "${KEYS[@]}"; do
   if ! grep -qxF "$k" "$ak"; then
+    # A keys file written by hand or by another tool may end without a line
+    # break; the key then starts a line of its own, or sshd reads the two as one.
+    # An assignment, so that set -e stops here when the read fails.
+    last="$(tail -c 1 "$ak")"
+    [ -z "$last" ] || echo >> "$ak"
     printf '%s\n' "$k" >> "$ak"
     changed "added a key to $ak"
   fi

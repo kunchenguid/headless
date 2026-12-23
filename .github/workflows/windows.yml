@@ -54,6 +54,21 @@ jobs:
           distribution: Ubuntu-24.04
           wsl-version: 1
           additional-packages: openssh-client python3
+      - name: Make a key the keys file holds before the first sign-in
+        shell: wsl-bash {0}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          ssh-keygen -q -t ed25519 -N '' -C there -f ~/.ssh/headless_there
+          cp ~/.ssh/headless_there.pub ../ci-secrets/there.pub
+      - name: The keys file holds that key, its last line without a line break
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $there = [IO.File]::ReadAllText((Join-Path $env:GITHUB_WORKSPACE '..\ci-secrets\there.pub')).Trim()
+          # As a keys file written by hand or by another tool may end.
+          [IO.File]::WriteAllText("$env:ProgramData\ssh\administrators_authorized_keys", $there)
       - name: Journey
         shell: wsl-bash {0}
         run: |
@@ -68,6 +83,42 @@ jobs:
           cp ~/win-config.journey.log ../ci-secrets/journey.log
           tar -C ~ -cf ../ci-secrets/win-config.tar win-config
           exit "$status"
+      - name: The key that was there still signs in
+        shell: wsl-bash {0}
+        run: |
+          set -euo pipefail
+          ssh -n -F /dev/null -o IdentitiesOnly=yes -i ~/.ssh/headless_there -o BatchMode=yes \
+            -o UserKnownHostsFile="$HOME/win-config/known_hosts" headless@127.0.0.1 'exit 0'
+          echo "ok    the key that was there still signs in"
+      - name: The keys file loses its last line break
+        shell: powershell
+        run: |
+          $f = "$env:ProgramData\ssh\administrators_authorized_keys"
+          # A keys file edited by hand or by another tool may lose its last line break.
+          [IO.File]::WriteAllText($f, [IO.File]::ReadAllText($f).TrimEnd([char[]]"`r`n"))
+      - name: A key added later signs in, though the keys file ends mid-line
+        shell: wsl-bash {0}
+        run: |
+          set -euo pipefail
+          ssh-keygen -q -t ed25519 -N '' -C later -f ~/.ssh/headless_later
+          python3 - ~/win-config/settings.json ~/.ssh/headless_later.pub <<'PY'
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          s["sshKeys"].append(open(sys.argv[2]).read().strip())
+          json.dump(s, open(sys.argv[1], "w"), indent=2)
+          PY
+          status=0
+          { skills/headless/scripts/windows/apply.sh ~/win-config && skills/headless/scripts/windows/verify.sh ~/win-config; } 2>&1 \
+            | tee -a ~/win-config.journey.log || status=$?
+          # The password check reads these copies.
+          cp ~/win-config.journey.log ../ci-secrets/journey.log
+          tar -C ~ -cf ../ci-secrets/win-config.tar win-config
+          [ "$status" = 0 ]
+          for k in headless_there headless_test headless_later; do
+            ssh -n -F /dev/null -o IdentitiesOnly=yes -i ~/.ssh/"$k" -o BatchMode=yes \
+              -o UserKnownHostsFile="$HOME/win-config/known_hosts" headless@127.0.0.1 'exit 0'
+            echo "ok    $k signs in"
+          done
       - name: The password is in no log and nowhere it should not be
         if: always()
         shell: powershell

@@ -19,6 +19,8 @@ jobs:
           shellcheck -x tests/*.sh skills/headless/scripts/*.sh skills/headless/scripts/*/*.sh skills/headless/scripts/*/remote/*.sh
       - name: Secret helper
         run: tests/secret-run.test.sh
+      - name: The first sign-in adds a key on a line of its own
+        run: tests/add-key.test.sh
       - name: Skill is valid and found
         run: |
           lines=$(wc -l < skills/headless/SKILL.md)
